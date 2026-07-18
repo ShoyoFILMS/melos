@@ -1,0 +1,334 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Platformer Game</title>
+    <style>
+        html, body { touch-action: none; overscroll-behavior: none; }
+        body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; height: 100dvh; background: #222; overflow: hidden; }
+        #camera { position: relative; flex: none; background: #e3f2fd; overflow: hidden; border: 4px solid #fff; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        #stage-container { position: absolute; top: 0; left: 0; }
+        .platform   { position: absolute; background: #4caf50; border: 2px solid #388e3c; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .oneway     { position: absolute; background: #8bc34a; border: 2px dashed #558b2f; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .checkpoint { position: absolute; background: #ffc107; border: 2px solid #ffa000; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .checkpoint.active { background: #ff9800; box-shadow: 0 0 12px #ffc107; }
+        .hazard     { position: absolute; background: #f44336; border: 2px solid #c62828; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .interactable { position: absolute; background: #9c27b0; border: 2px solid #6a1b9a; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .warp       { position: absolute; background: #00bcd4; border: 2px solid #0097a7; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .empty      { position: absolute; background: #ffffff; border: 1px solid #cccccc; box-sizing:border-box; overflow:hidden; color:#333; display:flex; align-items:center; justify-content:center; }
+        .start      { position: absolute; background: #2196f3; color: white; font-size: 12px; line-height: 20px; text-align: center; z-index: 5; display:flex; align-items:center; justify-content:center; box-sizing:border-box; }
+        .goal       { position: absolute; background: #ff9800; color: white; font-size: 12px; line-height: 20px; text-align: center; z-index: 5; display:flex; align-items:center; justify-content:center; box-sizing:border-box; }
+        #player { position: absolute; width: 30px; height: 30px; background: #ff5722; border: 2px solid #e64a19; z-index: 10; box-sizing:border-box; }
+        #clear-screen { display:none; position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); color:white; font-size:40px; font-weight:bold; justify-content:center; align-items:center; z-index:100; }
+
+        /* 要素の内容（改行・メディア・見出し・装飾オフ） */
+        [data-area] { white-space: pre-line; }
+        [data-area] img { max-width: 100%; max-height: 100%; }
+        [data-area] iframe, [data-area] video { width: 100%; height: 100%; border: 0; pointer-events: none; }
+        [data-kind="heading"] { font-size: 28px; font-weight: 800; }
+        [data-plain] { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color:#000;}
+
+        /* --- スマホ用タッチUI（タッチ端末でのみ表示） --- */
+        #touch-controls { display: none; }
+        @media (pointer: coarse) { #touch-controls { display: block; } }
+        .tc-dpad { position: fixed; left: 16px; bottom: 22px; display: flex; gap: 14px; z-index: 200; }
+        .tc-actions { position: fixed; right: 16px; bottom: 22px; display: flex; gap: 14px; align-items: center; z-index: 200; }
+        .tc-btn {
+            width: 68px; height: 68px; border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.6); background: rgba(0,0,0,0.35);
+            color: rgba(255,255,255,0.9); font-size: 28px; font-weight: bold;
+            display: flex; align-items: center; justify-content: center;
+            user-select: none; -webkit-user-select: none; touch-action: none;
+            -webkit-tap-highlight-color: transparent; padding: 0;
+        }
+        .tc-btn:active { background: rgba(255,255,255,0.35); }
+    </style>
+</head>
+<body>
+    <div id="camera">
+        <div id="stage-container">
+            <div id="player"></div>
+            
+            <div class="start" id="el-1" data-area="0" style="left: 32px; top: 172px; width: 80px; height: 20px;">START</div>
+            <div class="empty" id="el-3" data-area="0" data-kind="heading" data-plain="1" style="left: 417px; top: 55px; width: 212px; height: 50px;">走れメロス</div>
+            <div class="empty" id="el-4" data-area="0" style="left: 476px; top: 447px; width: 182px; height: 78px;">ワープの前でSか下（↓）を押すと次のAREAへ移動</div>
+            <div class="platform" id="el-5" data-area="0" data-plain="1" style="left: 0px; top: 243px; width: 424px; height: 57px; font-size: 18px;">メロスは激怒した。必ず、かの邪智暴虐じゃちぼうぎゃくの王を除かなければならぬと決意した。</div>
+            <div class="platform" id="el-6" data-area="0" data-plain="1" style="left: 325px; top: 378px; width: 469px; height: 66px; font-size: 18px;">メロスには政治がわからぬ。メロスは、村の牧人である。笛を吹き、羊と遊んで暮して来た。</div>
+            <div class="empty" id="el-7" data-area="0" style="left: 33px; top: 92px; width: 192px; height: 67px;">WAD/上左右：移動
+S/下：操作（ワープなど）</div>
+            <div class="empty" id="el-8" data-area="0" data-kind="image" data-plain="1" style="left: 552px; top: 39px; width: 252px; height: 181px;"><img src="assets/dazai_osamu.png" alt=""></div>
+            <div class="empty" id="el-9" data-area="0" style="left: 493px; top: 121px; width: 126px; height: 37px;">作者：太宰治→</div>
+            <div class="platform" id="el-11" data-area="0" data-plain="1" style="left: -4px; top: 509px; width: 475px; height: 35px; font-size: 18px;">けれども邪悪に対しては、人一倍に敏感であった。</div>
+            <div class="warp" id="el-12" data-target="el-13" data-area="0" style="left: 396px; top: 461px; width: 60px; height: 40px;">ワープ</div>
+            <div class="platform" id="el-38" data-area="0" data-plain="1" style="left: 472px; top: 510px; width: 327px; height: 37px;"></div>
+            <div class="empty" id="el-39" data-area="0" style="left: 453px; top: 177px; width: 72px; height: 46px; font-size: 20px;">↓</div>
+            <div class="empty" id="el-40" data-area="0" style="left: 219px; top: 356px; width: 60px; height: 40px; font-size: 20px;">↓</div>
+            <div class="empty" id="el-42" data-area="0" style="left: 223px; top: 18px; width: 347px; height: 22px; font-size: 18px;">PROJECT MELOS</div>
+            <div class="platform" id="el-18" data-area="1" data-plain="1" style="left: 1px; top: 711px; width: 669px; height: 52px; font-size: 18px;">メロスは、それゆえ、花嫁の衣裳やら祝宴の御馳走やらを買いに、はるばる市にやって来たのだ。</div>
+            <div class="empty" id="el-19" data-area="1" data-plain="1" style="left: 12px; top: 660px; width: 60px; height: 40px;"></div>
+            <div class="empty" id="el-24" data-area="1" style="left: 713px; top: 663px; width: 73px; height: 40px; font-size: 20px;">↓</div>
+            <div class="empty" id="el-25" data-area="1" style="left: 526px; top: 772px; width: 140px; height: 159px; font-size: 50px;">中略</div>
+            <div class="platform" id="el-26" data-area="1" data-plain="1" style="left: 102px; top: 994px; width: 800px; height: 80px; font-size: 18px;">「メロス、君は、まっぱだかじゃないか。早くそのマントを着るがいい。この可愛い娘さんは、メロスの裸体を、皆に見られるのが、たまらなく口惜しいのだ。」</div>
+            <div class="goal" id="el-27" data-area="1" style="left: 193px; top: 955px; width: 80px; height: 20px;">GOAL</div>
+            <div class="interactable" id="el-28" data-fn="onInteract_1" data-area="1" style="left: 290px; top: 921px; width: 107px; height: 60px;">操作（前で下）</div>
+            <div class="empty" id="el-43" data-area="1" style="left: 244px; top: 864px; width: 167px; height: 42px;">これの前で下かSを押してください↓</div>
+            <div class="platform" id="el-10" data-area="2" data-plain="1" style="left: 3px; top: 1352px; width: 715px; height: 48px; font-size: 18px;">きょう未明メロスは村を出発し、野を越え山越え、十里はなれた此このシラクスの市にやって来た。</div>
+            <div class="empty" id="el-13" data-area="2" data-plain="1" style="left: 39px; top: 1298px; width: 60px; height: 40px;"></div>
+            <div class="platform" id="el-14" data-area="2" data-plain="1" style="left: 181px; top: 1730px; width: 630px; height: 61px; font-size: 18px;">メロスには父も、母も無い。女房も無い。十六の、内気な妹と二人暮しだ。</div>
+            <div class="oneway" id="el-15" data-area="2" data-plain="1" style="left: 120px; top: 1655px; width: 322px; height: 37px; font-size: 18px;">この妹は、村の或る律気な一牧人を、</div>
+            <div class="oneway" id="el-16" data-area="2" data-plain="1" style="left: 9px; top: 1580px; width: 424px; height: 34px; font-size: 18px;">近々、花婿はなむことして迎える事になっていた。</div>
+            <div class="oneway" id="el-17" data-area="2" data-plain="1" style="left: 49px; top: 1502px; width: 257px; height: 34px; font-size: 18px;">結婚式も間近かなのである。</div>
+            <div class="warp" id="el-20" data-target="el-19" data-area="2" style="left: 223px; top: 1450px; width: 60px; height: 40px;">ワープ</div>
+            <div class="empty" id="el-21" data-area="2" style="left: 27px; top: 1410px; width: 178px; height: 82px;">ワープの前でSか下（↓）を押すと次のAREAへ移動</div>
+            <div class="empty" id="el-22" data-area="2" style="left: 717px; top: 1275px; width: 87px; height: 43px; font-size: 20px;">↓</div>
+            <div class="empty" id="el-23" data-area="2" style="left: 452px; top: 1503px; width: 178px; height: 170px;">←この足場は下から通り抜けられる</div>
+            <div class="checkpoint" id="el-32" data-area="2" style="left: 642px; top: 1304px; width: 40px; height: 40px;">CP</div>
+            <div class="hazard" id="el-33" data-area="2" style="left: 346px; top: 1402px; width: 175px; height: 72px; font-size: 24px;">邪知暴虐の王</div>
+            <div class="empty" id="el-34" data-area="2" style="left: 527px; top: 1403px; width: 166px; height: 82px;">←当たるとCPかスタートに戻される</div>
+            <div class="empty" id="el-35" data-area="2" style="left: 422px; top: 1230px; width: 260px; height: 40px;">チェックポイント（触ればOK）↓</div>
+            <div class="platform" id="el-41" data-area="2" data-plain="1" style="left: 4px; top: 1730px; width: 172px; height: 41px;"></div>
+        </div>
+        <div id="clear-screen">🎉 STAGE CLEAR!!</div>
+    </div>
+
+    <div id="touch-controls">
+        <div class="tc-dpad">
+            <button type="button" class="tc-btn" id="btn-left">◀</button>
+            <button type="button" class="tc-btn" id="btn-right">▶</button>
+        </div>
+        <div class="tc-actions">
+            <button type="button" class="tc-btn" id="btn-down">▽</button>
+            <button type="button" class="tc-btn" id="btn-jump">⤒</button>
+        </div>
+    </div>
+
+    <script>
+        const GRAVITY = 0.6, MOVE_SPEED = 5, JUMP_FORCE = -12;
+        const P_W = 30, P_H = 30;
+        const AREA_W = 800, AREA_H = 600, AREA_COUNT = 3;
+        let px = 0, py = 0, vx = 0, vy = 0, grounded = false, cleared = false;
+        let currentArea = 0, downPrev = false;
+        let respawnX = 0, respawnY = 0, respawnArea = 0;
+        let groundedOnEl = null, audioUnlocked = false;
+
+        // --- インタラクトの対の関数（自動生成） ---
+        
+        function onInteract_1() {
+            alert("勇者は、ひどく赤面した。");
+        }
+
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const player = document.getElementById('player');
+            const camera = document.getElementById('camera');
+            const stage = document.getElementById('stage-container');
+            const clearScreen = document.getElementById('clear-screen');
+            const startEl = document.querySelector('.start');
+            const goalEl = document.querySelector('.goal');
+            const solids = document.querySelectorAll('.platform');
+            const oneways = document.querySelectorAll('.oneway');
+            const checkpoints = document.querySelectorAll('.checkpoint');
+            const hazards = document.querySelectorAll('.hazard');
+            const interactables = document.querySelectorAll('.interactable');
+            const warps = document.querySelectorAll('.warp');
+            const keys = { left: false, right: false, down: false };
+
+            // カメラ・ステージのサイズを定数から設定（スマホ対応時はここが効く）
+            camera.style.width = AREA_W + 'px';
+            camera.style.height = AREA_H + 'px';
+            stage.style.width = AREA_W + 'px';
+            stage.style.height = (AREA_COUNT * AREA_H) + 'px';
+
+            // 画面に合わせてカメラをスケール（アスペクト比維持・拡大は等倍まで）
+            function fitScale() {
+                const s = Math.min(window.innerWidth / AREA_W, window.innerHeight / AREA_H, 1);
+                camera.style.transformOrigin = 'center center';
+                camera.style.transform = 'scale(' + s + ')';
+            }
+            fitScale();
+            window.addEventListener('resize', fitScale);
+            window.addEventListener('orientationchange', fitScale);
+
+            function rect(el) { return { l: el.offsetLeft, t: el.offsetTop, r: el.offsetLeft + el.offsetWidth, b: el.offsetTop + el.offsetHeight }; }
+            function overlap(x, y, rc) { return x < rc.r && x + P_W > rc.l && y < rc.b && y + P_H > rc.t; }
+            function updateCamera() { stage.style.transform = 'translateY(' + (-currentArea * AREA_H) + 'px)'; }
+
+            // 初期スポーン地点＝スタートの少し上
+            if (startEl) {
+                respawnX = startEl.offsetLeft + (startEl.offsetWidth / 2) - (P_W / 2);
+                respawnY = startEl.offsetTop - P_H - 10;
+                respawnArea = parseInt(startEl.dataset.area) || 0;
+            } else {
+                respawnX = 20; respawnY = 20; respawnArea = 0;
+            }
+            px = respawnX; py = respawnY; currentArea = respawnArea;
+            updateCamera();
+
+            window.onkeydown = (e) => {
+                audioUnlocked = true; // 初回入力で自動再生を解禁（ブラウザの自動再生ポリシー対策）
+                if(e.key==='ArrowLeft'||e.key==='a') keys.left = true;
+                if(e.key==='ArrowRight'||e.key==='d') keys.right = true;
+                if(e.key==='ArrowDown'||e.key==='s') keys.down = true;
+                if((e.key==='ArrowUp'||e.key==='w'||e.key===' ') && grounded) { vy = JUMP_FORCE; grounded = false; }
+            };
+            window.onkeyup = (e) => {
+                if(e.key==='ArrowLeft'||e.key==='a') keys.left = false;
+                if(e.key==='ArrowRight'||e.key==='d') keys.right = false;
+                if(e.key==='ArrowDown'||e.key==='s') keys.down = false;
+            };
+
+            // タッチUI（キーボードと同じ keys / ジャンプに流し込む）
+            function bindBtn(id, onDown, onUp) {
+                const b = document.getElementById(id);
+                if (!b) return;
+                b.addEventListener('pointerdown', (e) => { e.preventDefault(); audioUnlocked = true; onDown(); });
+                b.addEventListener('pointerup', (e) => { e.preventDefault(); onUp(); });
+                b.addEventListener('pointerleave', (e) => { onUp(); });
+                b.addEventListener('pointercancel', (e) => { onUp(); });
+            }
+            bindBtn('btn-left', () => keys.left = true, () => keys.left = false);
+            bindBtn('btn-right', () => keys.right = true, () => keys.right = false);
+            bindBtn('btn-down', () => keys.down = true, () => keys.down = false);
+            bindBtn('btn-jump', () => { if (grounded) { vy = JUMP_FORCE; grounded = false; } }, () => {});
+
+            // --- 音・動画の再生制御（AREAに入ったら / 乗ったら） ---
+            const mediaNodes = document.querySelectorAll('[data-trigger]');
+            const mediaState = new Map();
+            function mediaOf(el) { return el.querySelector('audio,video,iframe'); }
+            function playMedia(el, restart) {
+                const m = mediaOf(el); if (!m) return;
+                if (m.tagName === 'IFRAME') { // YouTube (enablejsapi=1) を postMessage で制御
+                    if (restart) m.contentWindow.postMessage(JSON.stringify({event:'command',func:'seekTo',args:[0,true]}), '*');
+                    m.contentWindow.postMessage(JSON.stringify({event:'command',func:'playVideo',args:[]}), '*');
+                } else {
+                    if (restart) { try { m.currentTime = 0; } catch(e) {} }
+                    const p = m.play(); if (p && p.catch) p.catch(()=>{});
+                }
+            }
+            function pauseMedia(el) {
+                const m = mediaOf(el); if (!m) return;
+                if (m.tagName === 'IFRAME') m.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}), '*');
+                else m.pause();
+            }
+            function updateMedia() {
+                if (!audioUnlocked) return;
+                mediaNodes.forEach(el => {
+                    const active = (el.dataset.trigger === 'stand')
+                        ? groundedOnEl === el                                   // 乗っている間だけ
+                        : (parseInt(el.dataset.area) || 0) === currentArea;     // 同じAREAにいる間だけ
+                    const was = mediaState.get(el) || false;
+                    if (active && !was) { playMedia(el, true); mediaState.set(el, true); }      // 入ったら最初から再生
+                    else if (!active && was) { pauseMedia(el); mediaState.set(el, false); }     // 出たら一時停止
+                });
+            }
+
+            function respawn() { px = respawnX; py = respawnY; vx = 0; vy = 0; grounded = false; currentArea = respawnArea; updateCamera(); }
+
+            function loop() {
+                if (cleared) return;
+                const downEdge = keys.down && !downPrev; // 「押した瞬間」だけ true
+
+                vx = keys.left ? -MOVE_SPEED : keys.right ? MOVE_SPEED : 0;
+                vy += GRAVITY;
+                let nx = px + vx;
+                let ny = py + vy;
+
+                grounded = false;
+                groundedOnEl = null;
+
+                // AREA境界（縦）— 連続座標＋カメラ移動
+                const areaTop = currentArea * AREA_H;
+                const areaBottom = (currentArea + 1) * AREA_H;
+                if (ny < areaTop) {
+                    if (currentArea > 0) { currentArea--; updateCamera(); }   // 上のAREAへ（運動量保持）
+                    else { ny = areaTop; vy = 0; }                            // 最上端＝天井
+                } else if (ny + P_H > areaBottom) {
+                    if (currentArea < AREA_COUNT - 1) { currentArea++; updateCamera(); } // 下のAREAへ
+                    else { ny = areaBottom - P_H; vy = 0; grounded = true; }  // 最下端＝床
+                }
+
+                // ソリッド足場（全方向）
+                solids.forEach(p => {
+                    const rc = rect(p);
+                    if (nx + P_W > rc.l && nx < rc.r && ny + P_H > rc.t && ny < rc.b) {
+                        if (vy >= 0 && py + P_H <= rc.t + 8) { ny = rc.t - P_H; vy = 0; grounded = true; groundedOnEl = p; }
+                        else if (vy < 0 && py >= rc.b - 8) { ny = rc.b; vy = 0; }
+                        else { nx = px; }
+                    }
+                });
+
+                // 通り抜け足場（上から降りてきた時だけ着地）
+                oneways.forEach(p => {
+                    const rc = rect(p);
+                    if (vy >= 0 && nx + P_W > rc.l && nx < rc.r &&
+                        py + P_H <= rc.t + 2 && ny + P_H >= rc.t) {
+                        ny = rc.t - P_H; vy = 0; grounded = true; groundedOnEl = p;
+                    }
+                });
+
+                // 世界境界（左右の壁）
+                if (nx < 0) nx = 0;
+                if (nx > AREA_W - P_W) nx = AREA_W - P_W;
+
+                px = nx; py = ny;
+
+                // チェックポイント（触れたら復活地点を更新）
+                checkpoints.forEach(c => {
+                    if (overlap(px, py, rect(c))) {
+                        respawnX = c.offsetLeft + (c.offsetWidth / 2) - (P_W / 2);
+                        respawnY = c.offsetTop - P_H - 2;
+                        respawnArea = parseInt(c.dataset.area) || currentArea;
+                        checkpoints.forEach(o => o.classList.remove('active'));
+                        c.classList.add('active');
+                    }
+                });
+
+                // 戻り（触れたらスタート/直近CPへ復帰）
+                hazards.forEach(h => { if (overlap(px, py, rect(h))) respawn(); });
+
+                // インタラクト（重なり＋下キーの押した瞬間で対の関数）
+                if (downEdge) {
+                    interactables.forEach(it => {
+                        if (overlap(px, py, rect(it))) {
+                            const fn = window[it.dataset.fn];
+                            if (typeof fn === 'function') fn();
+                        }
+                    });
+                }
+
+                // ワープ（重なり＋下キーの押した瞬間。押しっぱなしでは再発火しない＝相互ワープ対策）
+                if (downEdge) {
+                    for (const w of warps) {
+                        if (overlap(px, py, rect(w))) {
+                            const t = document.getElementById(w.dataset.target);
+                            if (t) {
+                                px = t.offsetLeft + (t.offsetWidth / 2) - (P_W / 2);
+                                py = t.offsetTop + (t.offsetHeight / 2) - (P_H / 2);
+                                currentArea = parseInt(t.dataset.area) || 0;
+                                vx = 0; vy = 0;
+                                updateCamera();
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                // ゴール判定
+                if (goalEl && overlap(px, py, rect(goalEl))) { cleared = true; clearScreen.style.display = 'flex'; }
+
+                // 音・動画の再生状態を更新
+                updateMedia();
+
+                player.style.left = px + 'px';
+                player.style.top = py + 'px';
+
+                downPrev = keys.down;
+                requestAnimationFrame(loop);
+            }
+            loop();
+        });
+    </script>
+</body>
+</html>

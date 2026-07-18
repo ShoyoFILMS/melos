@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MELOS Platformer Stage Editor</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            display: flex; height: 100vh;
+            background-color: #1e1e1e; color: #f5f5f5;
+            overflow: hidden;
+        }
+
+        #menu-sidebar {
+            width: 320px; background-color: #252526;
+            border-right: 2px solid #333333;
+            display: flex; flex-direction: column; padding: 20px;
+            z-index: 10; box-shadow: 4px 0 10px rgba(0,0,0,0.3);
+            overflow-y: auto;
+        }
+        #menu-sidebar h2 { margin-top: 0; font-size: 20px; color: #4fc3f7; border-bottom: 2px solid #333; padding-bottom: 10px; }
+        .menu-section { margin-bottom: 22px; }
+        .menu-section h3 { font-size: 14px; color: #aaa; margin-bottom: 10px; letter-spacing: 1px; }
+
+        #area-indicator { font-size: 15px; font-weight: bold; color: #4fc3f7; margin-bottom: 10px; }
+        .area-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .area-btns button {
+            background: #37474f; color: #fff; border: 1px solid #546e7a;
+            padding: 8px 4px; font-size: 12px; border-radius: 4px; cursor: pointer;
+        }
+        .area-btns button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+        .palette-item {
+            border: 2px solid; width: 100%; height: 34px; border-radius: 4px;
+            display: flex; justify-content: center; align-items: center;
+            font-weight: bold; color: white; cursor: grab; margin-bottom: 7px; font-size: 13px;
+        }
+        .save-btn {
+            width: 100%; background-color: #4caf50; color: white;
+            border: none; padding: 14px; font-size: 16px; font-weight: bold;
+            border-radius: 4px; cursor: pointer; transition: 0.2s;
+        }
+        .load-btn {
+            width: 100%; background-color: #0277bd; color: white;
+            border: none; padding: 12px; font-size: 14px; font-weight: bold;
+            border-radius: 4px; cursor: pointer; margin-bottom: 10px;
+        }
+        #selected-panel .sel-id { font-size: 12px; color: #9ccc65; margin-bottom: 8px; word-break: break-all; }
+        #selected-panel select {
+            width: 100%; padding: 8px; font-size: 14px; border-radius: 4px;
+            background: #333; color: #fff; border: 1px solid #555; margin-bottom: 10px;
+        }
+        #warp-target-box label { font-size: 12px; color: #aaa; display: block; margin-bottom: 4px; }
+        #fontsize-box label { font-size: 12px; color: #aaa; display: block; margin-bottom: 4px; }
+        #font-size-input { width: 100%; padding: 8px; font-size: 14px; border-radius: 4px; background: #333; color: #fff; border: 1px solid #555; margin-bottom: 10px; }
+        #fixed-note { font-size: 12px; color: #ffb74d; margin-bottom: 10px; line-height: 1.4; }
+        .del-btn {
+            width: 100%; background-color: #b71c1c; color: white; border: none;
+            padding: 8px; font-size: 13px; border-radius: 4px; cursor: pointer;
+        }
+        .del-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+        #workspace {
+            flex: 1; background-color: #111; overflow: auto;
+            position: relative; padding: 40px;
+            display: flex; justify-content: center; align-items: flex-start;
+        }
+        #editor-stage-view {
+            width: 800px; height: 600px;
+            background-color: #fff; position: relative;
+            box-shadow: 0 12px 36px rgba(0,0,0,0.6);
+            overflow: hidden;
+        }
+        .editor-area { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #e3f2fd; }
+        .ed-area-label { position: absolute; left: 30px; top: 30px; font-size: 28px; font-weight: bold; color: rgba(0,0,0,0.15); user-select: none; pointer-events: none; }
+
+        /* 配置要素（共通） */
+        .editor-node {
+            position: absolute; border: 2px solid; border-radius: 4px;
+            display: flex; justify-content: center; align-items: center;
+            color: white; font-weight: bold; font-size: 14px;
+            box-sizing: border-box; cursor: move; z-index: 20;
+        }
+        .editor-node.selected { outline: 3px solid #4fc3f7; outline-offset: 2px; z-index: 40; }
+        .node-content { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; outline: none; overflow: hidden; white-space: nowrap; user-select: none; line-height: 1.1; }
+        .resize-handle { position: absolute; bottom: -6px; right: -6px; width: 16px; height: 16px; background-color: #fff; border: 2px solid #333; border-radius: 50%; cursor: se-resize; z-index: 30; }
+
+        /* 内容の種類（メディア）・見出し・装飾オフの表示 */
+        .node-content img { max-width: 100%; max-height: 100%; display: block; margin: 0 auto; }
+        .node-content iframe, .node-content video { width: 100%; height: 100%; border: 0; pointer-events: none; }
+        .editor-node[data-kind="heading"] { font-size: 28px; }
+        .editor-node[data-plain] { border-style: dotted; opacity: 0.8; }
+        #kind-box > label, #trigger-box label { font-size: 12px; color: #aaa; display: block; margin-bottom: 4px; }
+        #media-url, #asset-prefix { width: 100%; padding: 8px; font-size: 13px; border-radius: 4px; background: #333; color: #fff; border: 1px solid #555; margin: 6px 0 10px; }
+        #media-file { width: 100%; font-size: 12px; color: #ccc; }
+        #prefix-box label { font-size: 12px; color: #aaa; display: block; margin-bottom: 4px; }
+        #path-hint { font-size: 11px; color: #ffb74d; line-height: 1.5; margin: 6px 0; word-break: break-all; }
+        #plain-box { margin-bottom: 10px; font-size: 13px; }
+
+        /* タイプ別の色（パレット・配置要素で共用） */
+        .type-start      { background-color: #2196f3; border-color: #1976d2; }
+        .type-goal       { background-color: #ff9800; border-color: #f57c00; }
+        .type-platform   { background-color: #4caf50; border-color: #388e3c; }
+        .type-oneway     { background-color: #8bc34a; border-color: #558b2f; border-style: dashed; }
+        .type-checkpoint { background-color: #ffc107; border-color: #ffa000; }
+        .type-hazard     { background-color: #f44336; border-color: #c62828; }
+        .type-interact   { background-color: #9c27b0; border-color: #6a1b9a; }
+        .type-warp       { background-color: #00bcd4; border-color: #0097a7; }
+        .type-empty      { background-color: #ffffff; border-color: #bbbbbb; color: #333333; }
+        [data-plain] {color:#000;}
+    </style>
+</head>
+<body>
+    <div id="menu-sidebar">
+        <h2>MELOS STAGE EDITOR</h2>
+
+        <div class="menu-section">
+            <h3>AREA（縦に積み重なる）</h3>
+            <div id="area-indicator">AREA 1 / 1</div>
+            <div class="area-btns">
+                <button id="add-above-btn">↑ 上にAREA追加</button>
+                <button id="add-below-btn">↓ 下にAREA追加</button>
+                <button id="show-up-btn">▲ 上のAREAへ</button>
+                <button id="show-down-btn">▼ 下のAREAへ</button>
+            </div>
+            <button class="del-btn" id="delete-area-btn" style="margin-top: 8px;">🗑 このAREAを削除</button>
+        </div>
+
+        <div class="menu-section">
+            <h3>要素パレット（ドラッグで配置）</h3>
+            <div class="palette-item type-start"      draggable="true" data-type="start">スタート</div>
+            <div class="palette-item type-goal"       draggable="true" data-type="goal">ゴール</div>
+            <div class="palette-item type-platform"   draggable="true" data-type="platform">足場</div>
+            <div class="palette-item type-oneway"     draggable="true" data-type="oneway">通り抜け足場</div>
+            <div class="palette-item type-checkpoint" draggable="true" data-type="checkpoint">チェックポイント</div>
+            <div class="palette-item type-hazard"     draggable="true" data-type="hazard">戻り</div>
+            <div class="palette-item type-interact"   draggable="true" data-type="interact">インタラクト</div>
+            <div class="palette-item type-warp"       draggable="true" data-type="warp">ワープ</div>
+            <div class="palette-item type-empty"      draggable="true" data-type="empty">空</div>
+        </div>
+
+        <div class="menu-section" id="selected-panel" style="display:none;">
+            <h3>選択中の要素</h3>
+            <div class="sel-id" id="sel-id"></div>
+            <select id="type-select">
+                <option value="platform">足場</option>
+                <option value="oneway">通り抜け足場</option>
+                <option value="checkpoint">チェックポイント</option>
+                <option value="hazard">戻り</option>
+                <option value="interact">インタラクト</option>
+                <option value="warp">ワープ</option>
+                <option value="empty">空</option>
+            </select>
+            <div id="warp-target-box" style="display:none;">
+                <label>飛び先ID（全AREAの要素から選択）</label>
+                <select id="warp-target"></select>
+            </div>
+            <div id="kind-box">
+                <label>内容の種類</label>
+                <select id="kind-select">
+                    <option value="text">テキスト</option>
+                    <option value="heading">見出し</option>
+                    <option value="image">画像</option>
+                    <option value="sound">音（mp3）</option>
+                    <option value="video">動画（YouTube / mp4）</option>
+                </select>
+                <div id="media-box" style="display:none;">
+                    <label>アップロード方式</label>
+                    <select id="embed-mode">
+                        <option value="path">パス参照（軽い / ファイルを自分で配置）</option>
+                        <option value="base64">Base64埋め込み（単一ファイル完結 / 重い）</option>
+                    </select>
+                    <div id="prefix-box">
+                        <label>フォルダ接頭辞（空なら同階層）</label>
+                        <input type="text" id="asset-prefix" value="assets/" placeholder="assets/">
+                    </div>
+                    <input type="file" id="media-file">
+                    <div id="path-hint"></div>
+                    <input type="text" id="media-url" placeholder="URLまたはパスを入力">
+                    <div id="trigger-box" style="display:none;">
+                        <label>再生条件</label>
+                        <select id="trigger-select">
+                            <option value="area">AREAに入ったら再生</option>
+                            <option value="stand">乗ったら再生</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div id="fontsize-box">
+                <label>文字サイズ(px) ※スマホでは約半分に縮小</label>
+                <input type="number" id="font-size-input" min="6" max="200" placeholder="自動">
+            </div>
+            <div id="fixed-note" style="display:none;"></div>
+            <div id="plain-box">
+                <label><input type="checkbox" id="plain-toggle" checked> 出力時に装飾（オフで背景/枠なし）</label>
+            </div>
+            <button class="del-btn" id="delete-node-btn">🗑 この要素を削除</button>
+        </div>
+
+        <div class="menu-section" style="margin-top: auto;">
+            <button class="load-btn" id="load-input-btn">📂 ゲームHTMLを読み込み</button>
+            <input type="file" id="load-file-input" accept=".html,text/html" style="display:none;">
+            <button class="save-btn" id="save-output-btn">💾 ゲームHTMLを出力</button>
+        </div>
+    </div>
+
+    <div id="workspace">
+        <div id="editor-stage-view"></div>
+    </div>
+
+<script id="game-template" type="text/template">
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Platformer Game</title>
+    <style>
+        html, body { touch-action: none; overscroll-behavior: none; }
+        body { margin: 0; display: flex; justify-content: center; align-items: center; height: 100vh; height: 100dvh; background: #222; overflow: hidden; }
+        #camera { position: relative; flex: none; background: #e3f2fd; overflow: hidden; border: 4px solid #fff; box-shadow: 0 0 20px rgba(0,0,0,0.5); }
+        #stage-container { position: absolute; top: 0; left: 0; }
+        .platform   { position: absolute; background: #4caf50; border: 2px solid #388e3c; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .oneway     { position: absolute; background: #8bc34a; border: 2px dashed #558b2f; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .checkpoint { position: absolute; background: #ffc107; border: 2px solid #ffa000; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .checkpoint.active { background: #ff9800; box-shadow: 0 0 12px #ffc107; }
+        .hazard     { position: absolute; background: #f44336; border: 2px solid #c62828; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .interactable { position: absolute; background: #9c27b0; border: 2px solid #6a1b9a; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .warp       { position: absolute; background: #00bcd4; border: 2px solid #0097a7; border-radius: 4px; display:flex; align-items:center; justify-content:center; color:white; font-weight:bold; box-sizing:border-box; overflow:hidden; }
+        .empty      { position: absolute; background: #ffffff; border: 1px solid #cccccc; box-sizing:border-box; overflow:hidden; color:#333; display:flex; align-items:center; justify-content:center; }
+        .start      { position: absolute; background: #2196f3; color: white; font-size: 12px; line-height: 20px; text-align: center; z-index: 5; display:flex; align-items:center; justify-content:center; box-sizing:border-box; }
+        .goal       { position: absolute; background: #ff9800; color: white; font-size: 12px; line-height: 20px; text-align: center; z-index: 5; display:flex; align-items:center; justify-content:center; box-sizing:border-box; }
+        #player { position: absolute; width: 30px; height: 30px; background: #ff5722; border: 2px solid #e64a19; z-index: 10; box-sizing:border-box; }
+        #clear-screen { display:none; position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); color:white; font-size:40px; font-weight:bold; justify-content:center; align-items:center; z-index:100; }
+
+        /* 要素の内容（改行・メディア・見出し・装飾オフ） */
+        [data-area] { white-space: pre-line; }
+        [data-area] img { max-width: 100%; max-height: 100%; }
+        [data-area] iframe, [data-area] video { width: 100%; height: 100%; border: 0; pointer-events: none; }
+        [data-kind="heading"] { font-size: 28px; font-weight: 800; }
+        [data-plain] { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color:#000;}
+
+        /* --- スマホ用タッチUI（タッチ端末でのみ表示） --- */
+        #touch-controls { display: none; }
+        @media (pointer: coarse) { #touch-controls { display: block; } }
+        .tc-dpad { position: fixed; left: 16px; bottom: 22px; display: flex; gap: 14px; z-index: 200; }
+        .tc-actions { position: fixed; right: 16px; bottom: 22px; display: flex; gap: 14px; align-items: center; z-index: 200; }
+        .tc-btn {
+            width: 68px; height: 68px; border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.6); background: rgba(0,0,0,0.35);
+            color: rgba(255,255,255,0.9); font-size: 28px; font-weight: bold;
+            display: flex; align-items: center; justify-content: center;
+            user-select: none; -webkit-user-select: none; touch-action: none;
+            -webkit-tap-highlight-color: transparent; padding: 0;
+        }
+        .tc-btn:active { background: rgba(255,255,255,0.35); }
+    </style>
+</head>
+<body>
+    <div id="camera">
+        <div id="stage-container">
+            <div id="player"></div>
+            __NODES_PLACEHOLDER__
+        </div>
+        <div id="clear-screen">🎉 STAGE CLEAR!!</div>
+    </div>
+
+    <div id="touch-controls">
+        <div class="tc-dpad">
+            <button type="button" class="tc-btn" id="btn-left">◀</button>
+            <button type="button" class="tc-btn" id="btn-right">▶</button>
+        </div>
+        <div class="tc-actions">
+            <button type="button" class="tc-btn" id="btn-down">▽</button>
+            <button type="button" class="tc-btn" id="btn-jump">⤒</button>
+        </div>
+    </div>
+
+    <script>
+        const GRAVITY = 0.6, MOVE_SPEED = 5, JUMP_FORCE = -12;
+        const P_W = 30, P_H = 30;
+        const AREA_W = __AREA_W__, AREA_H = __AREA_H__, AREA_COUNT = __AREA_COUNT__;
+        let px = 0, py = 0, vx = 0, vy = 0, grounded = false, cleared = false;
+        let currentArea = 0, downPrev = false;
+        let respawnX = 0, respawnY = 0, respawnArea = 0;
+        let groundedOnEl = null, audioUnlocked = false;
+
+        // --- インタラクトの対の関数（自動生成） ---
+        __INTERACT_FUNCTIONS__
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const player = document.getElementById('player');
+            const camera = document.getElementById('camera');
+            const stage = document.getElementById('stage-container');
+            const clearScreen = document.getElementById('clear-screen');
+            const startEl = document.querySelector('.start');
+            const goalEl = document.querySelector('.goal');
+            const solids = document.querySelectorAll('.platform');
+            const oneways = document.querySelectorAll('.oneway');
+            const checkpoints = document.querySelectorAll('.checkpoint');
+            const hazards = document.querySelectorAll('.hazard');
+            const interactables = document.querySelectorAll('.interactable');
+            const warps = document.querySelectorAll('.warp');
+            const keys = { left: false, right: false, down: false };
+
+            // カメラ・ステージのサイズを定数から設定（スマホ対応時はここが効く）
+            camera.style.width = AREA_W + 'px';
+            camera.style.height = AREA_H + 'px';
+            stage.style.width = AREA_W + 'px';
+            stage.style.height = (AREA_COUNT * AREA_H) + 'px';
+
+            // 画面に合わせてカメラをスケール（アスペクト比維持・拡大は等倍まで）
+            function fitScale() {
+                const s = Math.min(window.innerWidth / AREA_W, window.innerHeight / AREA_H, 1);
+                camera.style.transformOrigin = 'center center';
+                camera.style.transform = 'scale(' + s + ')';
+            }
+            fitScale();
+            window.addEventListener('resize', fitScale);
+            window.addEventListener('orientationchange', fitScale);
+
+            function rect(el) { return { l: el.offsetLeft, t: el.offsetTop, r: el.offsetLeft + el.offsetWidth, b: el.offsetTop + el.offsetHeight }; }
+            function overlap(x, y, rc) { return x < rc.r && x + P_W > rc.l && y < rc.b && y + P_H > rc.t; }
+            function updateCamera() { stage.style.transform = 'translateY(' + (-currentArea * AREA_H) + 'px)'; }
+
+            // 初期スポーン地点＝スタートの少し上
+            if (startEl) {
+                respawnX = startEl.offsetLeft + (startEl.offsetWidth / 2) - (P_W / 2);
+                respawnY = startEl.offsetTop - P_H - 10;
+                respawnArea = parseInt(startEl.dataset.area) || 0;
+            } else {
+                respawnX = 20; respawnY = 20; respawnArea = 0;
+            }
+            px = respawnX; py = respawnY; currentArea = respawnArea;
+            updateCamera();
+
+            window.onkeydown = (e) => {
+                audioUnlocked = true; // 初回入力で自動再生を解禁（ブラウザの自動再生ポリシー対策）
+                if(e.key==='ArrowLeft'||e.key==='a') keys.left = true;
+                if(e.key==='ArrowRight'||e.key==='d') keys.right = true;
+                if(e.key==='ArrowDown'||e.key==='s') keys.down = true;
+                if((e.key==='ArrowUp'||e.key==='w'||e.key===' ') && grounded) { vy = JUMP_FORCE; grounded = false; }
+            };
+            window.onkeyup = (e) => {
+                if(e.key==='ArrowLeft'||e.key==='a') keys.left = false;
+                if(e.key==='ArrowRight'||e.key==='d') keys.right = false;
+                if(e.key==='ArrowDown'||e.key==='s') keys.down = false;
+            };
+
+            // タッチUI（キーボードと同じ keys / ジャンプに流し込む）
+            function bindBtn(id, onDown, onUp) {
+                const b = document.getElementById(id);
+                if (!b) return;
+                b.addEventListener('pointerdown', (e) => { e.preventDefault(); audioUnlocked = true; onDown(); });
+                b.addEventListener('pointerup', (e) => { e.preventDefault(); onUp(); });
+                b.addEventListener('pointerleave', (e) => { onUp(); });
+                b.addEventListener('pointercancel', (e) => { onUp(); });
+            }
+            bindBtn('btn-left', () => keys.left = true, () => keys.left = false);
+            bindBtn('btn-right', () => keys.right = true, () => keys.right = false);
+            bindBtn('btn-down', () => keys.down = true, () => keys.down = false);
+            bindBtn('btn-jump', () => { if (grounded) { vy = JUMP_FORCE; grounded = false; } }, () => {});
+
+            // --- 音・動画の再生制御（AREAに入ったら / 乗ったら） ---
+            const mediaNodes = document.querySelectorAll('[data-trigger]');
+            const mediaState = new Map();
+            function mediaOf(el) { return el.querySelector('audio,video,iframe'); }
+            function playMedia(el, restart) {
+                const m = mediaOf(el); if (!m) return;
+                if (m.tagName === 'IFRAME') { // YouTube (enablejsapi=1) を postMessage で制御
+                    if (restart) m.contentWindow.postMessage(JSON.stringify({event:'command',func:'seekTo',args:[0,true]}), '*');
+                    m.contentWindow.postMessage(JSON.stringify({event:'command',func:'playVideo',args:[]}), '*');
+                } else {
+                    if (restart) { try { m.currentTime = 0; } catch(e) {} }
+                    const p = m.play(); if (p && p.catch) p.catch(()=>{});
+                }
+            }
+            function pauseMedia(el) {
+                const m = mediaOf(el); if (!m) return;
+                if (m.tagName === 'IFRAME') m.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}), '*');
+                else m.pause();
+            }
+            function updateMedia() {
+                if (!audioUnlocked) return;
+                mediaNodes.forEach(el => {
+                    const active = (el.dataset.trigger === 'stand')
+                        ? groundedOnEl === el                                   // 乗っている間だけ
+                        : (parseInt(el.dataset.area) || 0) === currentArea;     // 同じAREAにいる間だけ
+                    const was = mediaState.get(el) || false;
+                    if (active && !was) { playMedia(el, true); mediaState.set(el, true); }      // 入ったら最初から再生
+                    else if (!active && was) { pauseMedia(el); mediaState.set(el, false); }     // 出たら一時停止
+                });
+            }
+
+            function respawn() { px = respawnX; py = respawnY; vx = 0; vy = 0; grounded = false; currentArea = respawnArea; updateCamera(); }
+
+            function loop() {
+                if (cleared) return;
+                const downEdge = keys.down && !downPrev; // 「押した瞬間」だけ true
+
+                vx = keys.left ? -MOVE_SPEED : keys.right ? MOVE_SPEED : 0;
+                vy += GRAVITY;
+                let nx = px + vx;
+                let ny = py + vy;
+
+                grounded = false;
+                groundedOnEl = null;
+
+                // AREA境界（縦）— 連続座標＋カメラ移動
+                const areaTop = currentArea * AREA_H;
+                const areaBottom = (currentArea + 1) * AREA_H;
+                if (ny < areaTop) {
+                    if (currentArea > 0) { currentArea--; updateCamera(); }   // 上のAREAへ（運動量保持）
+                    else { ny = areaTop; vy = 0; }                            // 最上端＝天井
+                } else if (ny + P_H > areaBottom) {
+                    if (currentArea < AREA_COUNT - 1) { currentArea++; updateCamera(); } // 下のAREAへ
+                    else { ny = areaBottom - P_H; vy = 0; grounded = true; }  // 最下端＝床
+                }
+
+                // ソリッド足場（全方向）
+                solids.forEach(p => {
+                    const rc = rect(p);
+                    if (nx + P_W > rc.l && nx < rc.r && ny + P_H > rc.t && ny < rc.b) {
+                        if (vy >= 0 && py + P_H <= rc.t + 8) { ny = rc.t - P_H; vy = 0; grounded = true; groundedOnEl = p; }
+                        else if (vy < 0 && py >= rc.b - 8) { ny = rc.b; vy = 0; }
+                        else { nx = px; }
+                    }
+                });
+
+                // 通り抜け足場（上から降りてきた時だけ着地）
+                oneways.forEach(p => {
+                    const rc = rect(p);
+                    if (vy >= 0 && nx + P_W > rc.l && nx < rc.r &&
+                        py + P_H <= rc.t + 2 && ny + P_H >= rc.t) {
+                        ny = rc.t - P_H; vy = 0; grounded = true; groundedOnEl = p;
+                    }
+                });
+
+                // 世界境界（左右の壁）
+                if (nx < 0) nx = 0;
+                if (nx > AREA_W - P_W) nx = AREA_W - P_W;
+
+                px = nx; py = ny;
+
+                // チェックポイント（触れたら復活地点を更新）
+                checkpoints.forEach(c => {
+                    if (overlap(px, py, rect(c))) {
+                        respawnX = c.offsetLeft + (c.offsetWidth / 2) - (P_W / 2);
+                        respawnY = c.offsetTop - P_H - 2;
+                        respawnArea = parseInt(c.dataset.area) || currentArea;
+                        checkpoints.forEach(o => o.classList.remove('active'));
+                        c.classList.add('active');
+                    }
+                });
+
+                // 戻り（触れたらスタート/直近CPへ復帰）
+                hazards.forEach(h => { if (overlap(px, py, rect(h))) respawn(); });
+
+                // インタラクト（重なり＋下キーの押した瞬間で対の関数）
+                if (downEdge) {
+                    interactables.forEach(it => {
+                        if (overlap(px, py, rect(it))) {
+                            const fn = window[it.dataset.fn];
+                            if (typeof fn === 'function') fn();
+                        }
+                    });
+                }
+
+                // ワープ（重なり＋下キーの押した瞬間。押しっぱなしでは再発火しない＝相互ワープ対策）
+                if (downEdge) {
+                    for (const w of warps) {
+                        if (overlap(px, py, rect(w))) {
+                            const t = document.getElementById(w.dataset.target);
+                            if (t) {
+                                px = t.offsetLeft + (t.offsetWidth / 2) - (P_W / 2);
+                                py = t.offsetTop + (t.offsetHeight / 2) - (P_H / 2);
+                                currentArea = parseInt(t.dataset.area) || 0;
+                                vx = 0; vy = 0;
+                                updateCamera();
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                // ゴール判定
+                if (goalEl && overlap(px, py, rect(goalEl))) { cleared = true; clearScreen.style.display = 'flex'; }
+
+                // 音・動画の再生状態を更新
+                updateMedia();
+
+                player.style.left = px + 'px';
+                player.style.top = py + 'px';
+
+                downPrev = keys.down;
+                requestAnimationFrame(loop);
+            }
+            loop();
+        });
+    <\/script>
+</body>
+</html>
+</script>
+
+    <script>
+        // --- 要素タイプ定義 ---
+        const TYPES = {
+            start:      { label: 'START',          cls: 'start',        w: 80,  h: 20 },
+            goal:       { label: 'GOAL',           cls: 'goal',         w: 80,  h: 20 },
+            platform:   { label: '足場',           cls: 'platform',     w: 150, h: 40 },
+            oneway:     { label: '通り抜け足場',   cls: 'oneway',       w: 150, h: 20 },
+            checkpoint: { label: 'CP',             cls: 'checkpoint',   w: 40,  h: 40 },
+            hazard:     { label: '戻り',           cls: 'hazard',       w: 60,  h: 40 },
+            interact:   { label: '操作',           cls: 'interactable', w: 60,  h: 40 },
+            warp:       { label: 'ワープ',         cls: 'warp',         w: 60,  h: 40 },
+            empty:      { label: '空',             cls: 'empty',        w: 60,  h: 40 },
+        };
+        const FIXED_TYPES = ['start', 'goal']; // 全AREAで単一・削除不可・種類変更不可
+
+        const stageView = document.getElementById('editor-stage-view');
+        const selectedPanel = document.getElementById('selected-panel');
+        const typeSelect = document.getElementById('type-select');
+        const warpTargetBox = document.getElementById('warp-target-box');
+        const warpTargetSel = document.getElementById('warp-target');
+
+        // --- AREA 管理 ---
+        let areaEls = [];       // .editor-area の配列（index 0 = 最上部）
+        let currentArea = 0;
+        let idCounter = 0;
+
+        function makeAreaEl() {
+            const a = document.createElement('div');
+            a.className = 'editor-area';
+            const label = document.createElement('div');
+            label.className = 'ed-area-label';
+            a.appendChild(label);
+            return a;
+        }
+        function reorderAreaDom() { areaEls.forEach(a => stageView.appendChild(a)); }
+
+        function updateAreaUI() {
+            areaEls.forEach((a, idx) => { a.querySelector('.ed-area-label').innerText = 'AREA ' + (idx + 1) + ' / ' + areaEls.length; });
+            document.getElementById('area-indicator').innerText = 'AREA ' + (currentArea + 1) + ' / ' + areaEls.length;
+            document.getElementById('show-up-btn').disabled = currentArea <= 0;
+            document.getElementById('show-down-btn').disabled = currentArea >= areaEls.length - 1;
+            document.getElementById('delete-area-btn').disabled = areaEls.length <= 1;
+        }
+        function showArea(i) {
+            currentArea = i;
+            areaEls.forEach((a, idx) => { a.style.display = (idx === i) ? 'block' : 'none'; });
+            deselect();
+            updateAreaUI();
+        }
+        function addAreaAbove() { const a = makeAreaEl(); areaEls.splice(currentArea, 0, a); reorderAreaDom(); showArea(currentArea); }
+        function addAreaBelow() { const a = makeAreaEl(); areaEls.splice(currentArea + 1, 0, a); reorderAreaDom(); showArea(currentArea + 1); }
+
+        function deleteCurrentArea() {
+            if (areaEls.length <= 1) return; // 最後の1つは削除不可（ボタンも非活性）
+            const area = areaEls[currentArea];
+            let msg = 'AREA ' + (currentArea + 1) + ' を削除します。\nこのAREAに配置されている要素もすべて削除されます。';
+            if (area.querySelector('.editor-node.type-start, .editor-node.type-goal')) {
+                msg += '\n⚠ スタート/ゴールも削除されます（パレットからの再配置が必要です）。';
+            }
+            if (!confirm(msg + '\nよろしいですか？')) return;
+            area.remove();
+            areaEls.splice(currentArea, 1);
+            showArea(Math.min(currentArea, areaEls.length - 1)); // 最下段を消したら1つ上を表示
+        }
+
+        document.getElementById('add-above-btn').addEventListener('click', addAreaAbove);
+        document.getElementById('add-below-btn').addEventListener('click', addAreaBelow);
+        document.getElementById('delete-area-btn').addEventListener('click', deleteCurrentArea);
+        document.getElementById('show-up-btn').addEventListener('click', () => { if (currentArea > 0) showArea(currentArea - 1); });
+        document.getElementById('show-down-btn').addEventListener('click', () => { if (currentArea < areaEls.length - 1) showArea(currentArea + 1); });
+
+        // --- パレットからのドラッグ＆ドロップ ---
+        document.querySelectorAll('.palette-item').forEach(item => {
+            item.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', item.dataset.type); });
+        });
+        stageView.addEventListener('dragover', (e) => { e.preventDefault(); });
+        stageView.addEventListener('drop', (e) => {
+            e.preventDefault();
+            const type = e.dataTransfer.getData('text/plain');
+            if (!TYPES[type]) return;
+            const r = stageView.getBoundingClientRect();
+            const t = TYPES[type];
+            createNode(type, e.clientX - r.left - t.w / 2, e.clientY - r.top - t.h / 2);
+        });
+
+        function removeExisting(type) { document.querySelectorAll('.editor-node.type-' + type).forEach(e => e.remove()); }
+
+        function createNode(type, x, y, w, h, text, id) {
+            const t = TYPES[type];
+            if (type === 'start') removeExisting('start'); // 全AREAで単一
+            if (type === 'goal') removeExisting('goal');
+            const el = document.createElement('div');
+            el.className = 'editor-node type-' + type;
+            el.dataset.type = type;
+            el.dataset.id = id || ('el-' + (++idCounter));
+            if (type === 'warp') el.dataset.target = '';
+            el.style.left = x + 'px'; el.style.top = y + 'px';
+            el.style.width = (w || t.w) + 'px'; el.style.height = (h || t.h) + 'px';
+            const content = document.createElement('div');
+            content.className = 'node-content';
+            content.innerText = text || t.label;
+            el.appendChild(content);
+            const handle = document.createElement('div');
+            handle.className = 'resize-handle';
+            el.appendChild(handle);
+            areaEls[currentArea].appendChild(el);
+            setupNodeInteractions(el, handle, content);
+            selectNode(el);
+            return el;
+        }
+
+        // --- ドラッグ移動 / リサイズ ---
+        let activeDrag = null, activeResize = null, startX, startY, startLeft, startTop, startWidth, startHeight;
+
+        function setupNodeInteractions(el, handle, content) {
+            el.addEventListener('mousedown', (e) => {
+                if (e.target === handle || content.isContentEditable) return;
+                selectNode(el);
+                activeDrag = el; startX = e.clientX; startY = e.clientY; startLeft = el.offsetLeft; startTop = el.offsetTop;
+            });
+            handle.addEventListener('mousedown', (e) => {
+                e.stopPropagation(); e.preventDefault();
+                selectNode(el);
+                activeResize = el; startX = e.clientX; startY = e.clientY; startWidth = el.offsetWidth; startHeight = el.offsetHeight;
+            });
+            el.addEventListener('dblclick', () => {
+                const k = el.dataset.kind;
+                if (k === 'image' || k === 'sound' || k === 'video') return; // メディアはURL/アップロードで管理
+                content.contentEditable = 'plaintext-only'; content.focus(); // 改行を<div>ではなく\nで挿入させる
+            });
+            content.addEventListener('blur', () => { content.contentEditable = false; });
+        }
+
+        document.addEventListener('mousemove', (e) => {
+            if (activeDrag) { activeDrag.style.left = (startLeft + (e.clientX - startX)) + 'px'; activeDrag.style.top = (startTop + (e.clientY - startY)) + 'px'; }
+            if (activeResize) { activeResize.style.width = Math.max(20, startWidth + (e.clientX - startX)) + 'px'; activeResize.style.height = Math.max(16, startHeight + (e.clientY - startY)) + 'px'; }
+        });
+        document.addEventListener('mouseup', () => { activeDrag = null; activeResize = null; });
+
+        // --- 選択・種類変更・削除 ---
+        let selectedEl = null;
+
+        function selectNode(el) {
+            if (selectedEl) selectedEl.classList.remove('selected');
+            selectedEl = el;
+            el.classList.add('selected');
+            selectedPanel.style.display = 'block';
+            const type = el.dataset.type;
+            const isFixed = FIXED_TYPES.indexOf(type) !== -1;
+
+            document.getElementById('sel-id').innerText = 'ID: ' + el.dataset.id;
+            typeSelect.style.display = isFixed ? 'none' : 'block';
+            if (!isFixed) typeSelect.value = type;
+            document.getElementById('delete-node-btn').style.display = isFixed ? 'none' : 'block';
+            document.getElementById('font-size-input').value = el.style.fontSize ? parseInt(el.style.fontSize, 10) : '';
+
+            // 内容の種類・装飾トグル（start/goalは対象外）
+            document.getElementById('kind-box').style.display = isFixed ? 'none' : 'block';
+            document.getElementById('plain-box').style.display = isFixed ? 'none' : 'block';
+            if (!isFixed) {
+                document.getElementById('kind-select').value = el.dataset.kind || 'text';
+                setPathHint('');
+                updateKindUI(el);
+                document.getElementById('plain-toggle').checked = !el.dataset.plain;
+            }
+
+            const note = document.getElementById('fixed-note');
+            if (isFixed) { note.style.display = 'block'; note.innerText = (type === 'start' ? 'スタート' : 'ゴール') + '：全AREAで1つ。種類変更・削除は不可（配置し直しのみ）'; }
+            else note.style.display = 'none';
+
+            if (type === 'warp') { warpTargetBox.style.display = 'block'; populateWarpTargets(el); }
+            else warpTargetBox.style.display = 'none';
+        }
+        function deselect() {
+            if (selectedEl) selectedEl.classList.remove('selected');
+            selectedEl = null;
+            selectedPanel.style.display = 'none';
+        }
+
+        // 全AREA横断で飛び先候補を列挙
+        function populateWarpTargets(warpEl) {
+            warpTargetSel.innerHTML = '<option value="">（未設定）</option>';
+            document.querySelectorAll('.editor-node').forEach(el => {
+                if (el === warpEl) return;
+                const areaIdx = areaEls.indexOf(el.closest('.editor-area'));
+                const opt = document.createElement('option');
+                opt.value = el.dataset.id;
+                opt.innerText = el.dataset.id + ' (' + TYPES[el.dataset.type].label + ' / AREA' + (areaIdx + 1) + ')';
+                warpTargetSel.appendChild(opt);
+            });
+            warpTargetSel.value = warpEl.dataset.target || '';
+        }
+        warpTargetSel.addEventListener('change', (e) => { if (selectedEl && selectedEl.dataset.type === 'warp') selectedEl.dataset.target = e.target.value; });
+
+        // 文字サイズ（要素の style.fontSize を設定。編集画面に即反映し、出力・読み込みで往復）
+        document.getElementById('font-size-input').addEventListener('input', (e) => {
+            if (!selectedEl) return;
+            const v = parseInt(e.target.value, 10);
+            selectedEl.style.fontSize = (v > 0) ? v + 'px' : '';
+        });
+
+        // --- 内容の種類（テキスト/見出し/画像/音/動画） ---
+        function escAttr(s) { return String(s).replace(/"/g, '&quot;'); }
+        function currentMediaSrc(el) {
+            const m = el.querySelector('.node-content img, .node-content audio, .node-content video, .node-content iframe');
+            return m ? (m.getAttribute('src') || '') : '';
+        }
+        function toYoutubeEmbed(url) {
+            const m = url.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
+            return m ? 'https://www.youtube.com/embed/' + m[1] + '?enablejsapi=1&playsinline=1&rel=0' : null;
+        }
+        // 種類に応じて中身のHTMLを構築（アップロード=dataURI / URL=参照 のどちらも src として渡す）
+        function applyMedia(el, src) {
+            const kind = el.dataset.kind;
+            const content = el.querySelector('.node-content');
+            if (kind === 'image') content.innerHTML = '<img src="' + escAttr(src) + '" alt="">';
+            else if (kind === 'sound') content.innerHTML = '♪<audio src="' + escAttr(src) + '" preload="auto"></audio>';
+            else if (kind === 'video') {
+                const yt = toYoutubeEmbed(src);
+                if (yt) content.innerHTML = '<iframe src="' + escAttr(yt) + '" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+                else content.innerHTML = '<video src="' + escAttr(src) + '" preload="auto" playsinline></video>';
+            }
+        }
+        function setKind(el, kind) {
+            const old = el.dataset.kind || 'text';
+            if (old === kind) return;
+            const content = el.querySelector('.node-content');
+            const prevSrc = currentMediaSrc(el);
+            if (kind === 'text') delete el.dataset.kind; else el.dataset.kind = kind;
+            if (kind === 'sound' || kind === 'video') el.dataset.trigger = el.dataset.trigger || 'area';
+            else delete el.dataset.trigger;
+            if (kind === 'text' || kind === 'heading') {
+                if (old === 'image' || old === 'sound' || old === 'video') { content.innerText = TYPES[el.dataset.type].label; delete el.dataset.src; }
+            } else {
+                if (prevSrc) applyMedia(el, prevSrc); // メディア間の変換はsrcを引き継ぐ
+                else content.innerText = (kind === 'image') ? '画像未設定' : (kind === 'sound') ? '♪ 未設定' : '動画未設定';
+            }
+        }
+        function updateKindUI(el) {
+            const kind = el.dataset.kind || 'text';
+            const isMedia = (kind === 'image' || kind === 'sound' || kind === 'video');
+            document.getElementById('media-box').style.display = isMedia ? 'block' : 'none';
+            document.getElementById('trigger-box').style.display = (kind === 'sound' || kind === 'video') ? 'block' : 'none';
+            if (!isMedia) return;
+            document.getElementById('media-file').accept = (kind === 'image') ? 'image/*' : (kind === 'sound') ? 'audio/mpeg,audio/*' : 'video/mp4,video/*';
+            document.getElementById('prefix-box').style.display = (getEmbedMode() === 'path') ? 'block' : 'none';
+            const src = currentMediaSrc(el);
+            const pathSrc = el.dataset.src || ''; // パス参照要素の出力用パス（表示はBase64プレビュー）
+            const urlBox = document.getElementById('media-url');
+            urlBox.value = pathSrc || ((src && !src.startsWith('data:')) ? src : '');
+            urlBox.placeholder = (!pathSrc && src.startsWith('data:')) ? '（Base64埋め込み済み）URL/パスで上書き可'
+                : (kind === 'video') ? 'YouTube URL または動画のパス/URL' : 'パス（assets/pic.png）または URL';
+            document.getElementById('trigger-select').value = el.dataset.trigger || 'area';
+        }
+        document.getElementById('kind-select').addEventListener('change', (e) => {
+            if (!selectedEl) return;
+            setKind(selectedEl, e.target.value);
+            updateKindUI(selectedEl);
+        });
+        // アップロード方式（既定=パス参照）。ブラウザは実パスを渡さないため、パス参照はファイル名＋接頭辞で組み立てる
+        function getEmbedMode() { return document.getElementById('embed-mode').value; }
+        function getPrefix() { return document.getElementById('asset-prefix').value.trim(); }
+        function setPathHint(msg) { document.getElementById('path-hint').innerText = msg || ''; }
+
+        document.getElementById('media-file').addEventListener('change', (e) => {
+            const f = e.target.files[0];
+            if (!f || !selectedEl) return;
+            const target = selectedEl;
+            if (getEmbedMode() === 'path') {
+                // 実パスは取得不可なのでファイル名からパスを組み立てる。
+                // 表示はBase64（すぐ見える）、出力はパス（軽い）＝data-src に保持して出力時に差し替える
+                const path = getPrefix() + f.name;
+                const r = new FileReader();
+                r.onload = () => {
+                    applyMedia(target, r.result);   // プレビューはBase64
+                    target.dataset.src = path;      // 出力用のパス
+                    if (selectedEl === target) { updateKindUI(target); }
+                    setPathHint('⚠ 出力は「' + path + '」を参照します。「' + f.name + '」を game.html と同じ場所の「' + (getPrefix() || './') + '」に置いてください（エディタはファイルをコピーできません）');
+                };
+                r.readAsDataURL(f);
+            } else {
+                const r = new FileReader();
+                r.onload = () => { applyMedia(target, r.result); delete target.dataset.src; if (selectedEl === target) updateKindUI(target); };
+                r.readAsDataURL(f); // Base64で埋め込み
+            }
+            e.target.value = '';
+        });
+        document.getElementById('embed-mode').addEventListener('change', () => {
+            document.getElementById('prefix-box').style.display = (getEmbedMode() === 'path') ? 'block' : 'none';
+            setPathHint('');
+        });
+        document.getElementById('asset-prefix').addEventListener('change', () => setPathHint(''));
+        document.getElementById('media-url').addEventListener('change', (e) => {
+            if (!selectedEl) return;
+            const v = e.target.value.trim();
+            // 手入力は直接参照。プレビュー用Base64＋出力用パスの二重持ちは解除する
+            if (v) { applyMedia(selectedEl, v); delete selectedEl.dataset.src; setPathHint(''); updateKindUI(selectedEl); }
+        });
+        document.getElementById('trigger-select').addEventListener('change', (e) => {
+            if (selectedEl && (selectedEl.dataset.kind === 'sound' || selectedEl.dataset.kind === 'video')) selectedEl.dataset.trigger = e.target.value;
+        });
+
+        // --- 出力時に装飾トグル（オフの要素は data-plain を付けて出力） ---
+        document.getElementById('plain-toggle').addEventListener('change', (e) => {
+            if (!selectedEl) return;
+            if (e.target.checked) delete selectedEl.dataset.plain;
+            else selectedEl.dataset.plain = '1';
+        });
+
+        // ステージの空白クリックで選択解除
+        stageView.addEventListener('mousedown', (e) => {
+            if (e.target === stageView || e.target.classList.contains('editor-area') || e.target.classList.contains('ed-area-label')) deselect();
+        });
+
+        // 種類変更（class・色・ラベル・data-type を張り替え。位置・サイズは維持）
+        typeSelect.addEventListener('change', (e) => { if (selectedEl) changeType(selectedEl, e.target.value); });
+        function changeType(el, newType) {
+            const oldType = el.dataset.type;
+            if (oldType === newType || !TYPES[newType] || FIXED_TYPES.indexOf(newType) !== -1) return;
+            el.classList.remove('type-' + oldType);
+            el.classList.add('type-' + newType);
+            el.dataset.type = newType;
+            const content = el.querySelector('.node-content');
+            if (content.innerText === TYPES[oldType].label) content.innerText = TYPES[newType].label;
+            if (newType === 'warp' && el.dataset.target === undefined) el.dataset.target = '';
+            selectNode(el); // パネル再描画（ワープ先UIの出し入れ）
+        }
+
+        document.getElementById('delete-node-btn').addEventListener('click', () => {
+            if (selectedEl && FIXED_TYPES.indexOf(selectedEl.dataset.type) === -1) { selectedEl.remove(); deselect(); }
+        });
+
+        // --- ゲームHTMLの出力 ---
+        document.getElementById('save-output-btn').addEventListener('click', () => {
+            const AREA_W = stageView.clientWidth;
+            const AREA_H = stageView.clientHeight;
+            let nodesHtml = '', fnsHtml = '', interactCount = 0;
+
+            areaEls.forEach((areaEl, a) => {
+                const offset = a * AREA_H;
+                areaEl.querySelectorAll('.editor-node').forEach(el => {
+                    const type = el.dataset.type;
+                    const id = el.dataset.id;
+                    const contentEl = el.querySelector('.node-content');
+                    const kind = el.dataset.kind || 'text';
+                    const top = (parseInt(el.style.top, 10) || 0) + offset;
+                    const fs = el.style.fontSize ? ` font-size: ${el.style.fontSize};` : '';
+                    const style = `left: ${el.style.left}; top: ${top}px; width: ${el.style.width}; height: ${el.style.height};${fs}`;
+                    // 内容の種類・再生条件・装飾オフを属性として出力（読み込みで復元される）
+                    let attrs = '';
+                    if (kind !== 'text') attrs += ` data-kind="${kind}"`;
+                    if (kind === 'sound' || kind === 'video') attrs += ` data-trigger="${el.dataset.trigger || 'area'}"`;
+                    if (el.dataset.plain) attrs += ` data-plain="1"`;
+                    // メディア類はHTMLを、テキスト/見出しは平文（改行維持）を出力
+                    let inner = (kind === 'image' || kind === 'sound' || kind === 'video')
+                        ? contentEl.innerHTML : contentEl.innerText;
+                    // パス参照の要素だけ、プレビュー用Base64を出力用パスへ差し替える（Base64指定の要素はそのまま）
+                    if (el.dataset.src && (kind === 'image' || kind === 'sound' || kind === 'video')) {
+                        inner = inner.replace(/src="data:[^"]*"/, `src="${escAttr(el.dataset.src)}"`);
+                    }
+
+                    if (type === 'interact') {
+                        interactCount++;
+                        const fn = 'onInteract_' + interactCount;
+                        nodesHtml += `\n            <div class="interactable" id="${id}" data-fn="${fn}" data-area="${a}"${attrs} style="${style}">${inner}</div>`;
+                        // 読み込み時に保持した関数本体があればそれを、無ければ既定スタブを出力
+                        const body = (el._fnBody != null) ? el._fnBody
+                            : `\n            // TODO: ${id} が作動したときの処理を記述\n            console.log('${id} が作動しました');\n        `;
+                        fnsHtml += `\n        function ${fn}() {${body}}\n`;
+                    } else if (type === 'warp') {
+                        nodesHtml += `\n            <div class="warp" id="${id}" data-target="${el.dataset.target || ''}" data-area="${a}"${attrs} style="${style}">${inner}</div>`;
+                    } else {
+                        const cls = TYPES[type].cls;
+                        nodesHtml += `\n            <div class="${cls}" id="${id}" data-area="${a}"${attrs} style="${style}">${inner}</div>`;
+                    }
+                });
+            });
+
+            const finalHtml = document.getElementById('game-template').textContent
+                .replaceAll('__AREA_W__', AREA_W)
+                .replaceAll('__AREA_H__', AREA_H)
+                .replaceAll('__AREA_COUNT__', areaEls.length)
+                .replace('__NODES_PLACEHOLDER__', () => nodesHtml)
+                .replace('__INTERACT_FUNCTIONS__', () => fnsHtml)
+                .replace(/<\\\/script>/g, '<\/script>');
+
+            const blob = new Blob([finalHtml], { type: 'text/html;charset=utf-8;' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'game.html';
+            link.click();
+        });
+
+        // --- ゲームHTMLの読み込み（完全ラウンドトリップ） ---
+        const CLASS2TYPE = { start:'start', goal:'goal', platform:'platform', oneway:'oneway', checkpoint:'checkpoint', hazard:'hazard', interactable:'interact', warp:'warp', empty:'empty' };
+
+        // 旧版が出力した <div>/<br> 改行入りHTMLも平文（\n）に正規化して取り込む
+        function extractPlainText(srcEl) {
+            const clone = srcEl.cloneNode(true);
+            clone.querySelectorAll('div, p').forEach(d => {
+                if (d.innerHTML === '<br>') d.replaceWith('\n'); // 空行（<div><br></div>）
+                else d.replaceWith('\n', ...d.childNodes);
+            });
+            clone.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+            return clone.textContent;
+        }
+
+        // 文字列・コメントを考慮して、開き波括弧に対応する閉じ波括弧の位置を返す
+        function findMatchingBrace(src, open) {
+            let depth = 0, mode = null;
+            for (let i = open; i < src.length; i++) {
+                const c = src[i], c2 = src[i + 1];
+                if (mode === "'" || mode === '"' || mode === '`') {
+                    if (c === '\\') { i++; continue; }
+                    if (c === mode) mode = null;
+                    continue;
+                }
+                if (mode === 'line') { if (c === '\n') mode = null; continue; }
+                if (mode === 'block') { if (c === '*' && c2 === '/') { i++; mode = null; } continue; }
+                if (c === "'" || c === '"' || c === '`') { mode = c; continue; }
+                if (c === '/' && c2 === '/') { mode = 'line'; i++; continue; }
+                if (c === '/' && c2 === '*') { mode = 'block'; i++; continue; }
+                if (c === '{') depth++;
+                else if (c === '}') { depth--; if (depth === 0) return i; }
+            }
+            return -1;
+        }
+        // onInteract_N 関数の本体（波括弧の中身）を { 関数名: 本体 } で抽出
+        function extractInteractBodies(src) {
+            const map = {};
+            const re = /function\s+(onInteract_\d+)\s*\(\s*\)\s*\{/g;
+            let m;
+            while ((m = re.exec(src)) !== null) {
+                const open = re.lastIndex - 1; // '{' の位置
+                const close = findMatchingBrace(src, open);
+                if (close !== -1) { map[m[1]] = src.slice(open + 1, close); re.lastIndex = close + 1; }
+            }
+            return map;
+        }
+
+        function importGameHtml(text) {
+            const doc = new DOMParser().parseFromString(text, 'text/html');
+            const stage = doc.getElementById('stage-container');
+            if (!stage) throw new Error('stage-container が見つかりません（このエディタが出力したゲームHTMLですか？）');
+
+            const cm = text.match(/AREA_W\s*=\s*(\d+)\s*,\s*AREA_H\s*=\s*(\d+)\s*,\s*AREA_COUNT\s*=\s*(\d+)/);
+            const AREA_H_IMP = cm ? parseInt(cm[2], 10) : stageView.clientHeight;
+            const nodesEls = stage.querySelectorAll('.start, .goal, .platform, .oneway, .checkpoint, .hazard, .interactable, .warp, .empty');
+            let maxArea = 0;
+            nodesEls.forEach(el => { maxArea = Math.max(maxArea, parseInt(el.dataset.area, 10) || 0); });
+            const AREA_COUNT_IMP = Math.max(cm ? parseInt(cm[3], 10) : 1, maxArea + 1);
+            const fnBodies = extractInteractBodies(text);
+
+            // 既存の編集状態をリセット
+            areaEls.forEach(a => a.remove());
+            areaEls = []; idCounter = 0; deselect();
+            for (let i = 0; i < AREA_COUNT_IMP; i++) { const a = makeAreaEl(); areaEls.push(a); stageView.appendChild(a); }
+
+            nodesEls.forEach(el => {
+                let type = null;
+                el.classList.forEach(c => { if (CLASS2TYPE[c] && !type) type = CLASS2TYPE[c]; });
+                if (!type) return;
+                let area = parseInt(el.dataset.area, 10) || 0;
+                area = Math.min(Math.max(area, 0), AREA_COUNT_IMP - 1);
+                const left = parseInt(el.style.left, 10) || 0;
+                const localTop = (parseInt(el.style.top, 10) || 0) - area * AREA_H_IMP;
+                const w = parseInt(el.style.width, 10) || undefined;
+                const h = parseInt(el.style.height, 10) || undefined;
+                currentArea = area; // createNode は areaEls[currentArea] に追加する
+                const node = createNode(type, left, localTop, w, h, undefined, el.id || undefined);
+                if (el.style.fontSize) node.style.fontSize = el.style.fontSize; // 文字サイズを復元
+                const kind = el.dataset.kind || 'text';
+                if (kind !== 'text') node.dataset.kind = kind;                 // 内容の種類を復元
+                if (el.dataset.trigger) node.dataset.trigger = el.dataset.trigger; // 再生条件を復元
+                if (el.dataset.plain) node.dataset.plain = '1';                // 装飾オフを復元
+                const content = node.querySelector('.node-content');
+                if (kind === 'image' || kind === 'sound' || kind === 'video') content.innerHTML = el.innerHTML; // メディアHTMLを保持
+                else content.innerText = extractPlainText(el);
+                if (type === 'warp') node.dataset.target = el.dataset.target || '';
+                if (type === 'interact') { const b = fnBodies[el.dataset.fn]; if (b != null) node._fnBody = b; } // 関数本体を保持
+            });
+
+            // idCounter を既存 el-N の最大値に合わせる
+            let maxId = 0;
+            document.querySelectorAll('.editor-node').forEach(n => { const mm = /^el-(\d+)$/.exec(n.dataset.id || ''); if (mm) maxId = Math.max(maxId, parseInt(mm[1], 10)); });
+            idCounter = maxId;
+            showArea(0);
+        }
+
+        document.getElementById('load-input-btn').addEventListener('click', () => document.getElementById('load-file-input').click());
+        document.getElementById('load-file-input').addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                if (confirm('現在の編集内容は破棄され、読み込んだゲームで置き換わります。よろしいですか？')) {
+                    try { importGameHtml(reader.result); }
+                    catch (err) { alert('読み込みに失敗しました: ' + err.message); }
+                }
+                e.target.value = ''; // 同じファイルを連続で選べるようにリセット
+            };
+            reader.readAsText(file);
+        });
+
+        // --- 初期化 ---
+        function init() {
+            const a0 = makeAreaEl();
+            areaEls.push(a0);
+            stageView.appendChild(a0);
+            currentArea = 0;
+            createNode('start', 50, 500);
+            createNode('goal', 670, 100);
+            showArea(0);
+        }
+        init();
+    </script>
+</body>
+</html>
