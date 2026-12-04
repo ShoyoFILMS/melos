@@ -90,7 +90,7 @@ MELOS のエディタ（`editor.html`）の「💾 ゲームHTMLを出力」で�
 | `heading` | 平文 | 28px/太字の定型スタイル |
 | `image` | `<img src="...">` | |
 | `sound` | `♪<audio src="..." preload="auto"></audio>` | ♪は可視ラベル |
-| `video` | YouTube→`<iframe src="https://www.youtube.com/embed/ID?enablejsapi=1..." allow="autoplay; encrypted-media">` ／ mp4→`<video src="..." preload="auto" playsinline>` | |
+| `video` | YouTube→`<iframe src="https://www.youtube.com/embed/ID?enablejsapi=1..." allow="autoplay; encrypted-media">` ／ ニコニコ→`<iframe src="https://embed.nicovideo.jp/watch/ID?jsapi=1&playerId=1" allow="autoplay; encrypted-media">` ／ mp4→`<video src="..." preload="auto" playsinline>` | |
 
 ### src の形式（3種類が混在しうる）
 - **パス参照**：`src="assets/pic.png"` 等。**実ファイルを game.html から見たその場所に配置する必要がある**（エディタの既定モード。出力が軽い）。
@@ -108,7 +108,9 @@ MELOS のエディタ（`editor.html`）の「💾 ゲームHTMLを出力」で�
 - **`data-trigger="area"`**：プレイヤーが**その要素のAREAにいる間**再生。AREAに入ると最初から再生、出ると一時停止。
 - **`data-trigger="stand"`**：プレイヤーが**その要素の上に着地している間**再生（`groundedOnEl === その要素`）。乗ると最初から、降りると一時停止。※足場系タイプに設定した場合に意味を持つ。
 - **自動再生の解禁**：ブラウザのポリシーにより、最初のキー入力/タッチ（`audioUnlocked=true`）までは再生しない。以降は自動制御。
-- **YouTube** は `enablejsapi=1` のiframeに `postMessage` でコマンド送信（`playVideo` / `pauseVideo` / `seekTo`）。外部スクリプト不使用。
+- **YouTube** は `enablejsapi=1` のiframeに `postMessage` で**JSON文字列**コマンド送信（`playVideo` / `pauseVideo` / `seekTo`）。外部スクリプト不使用。
+- **ニコニコ動画** は `jsapi=1` のiframe（`embed.nicovideo.jp`）に `postMessage` で**オブジェクト**送信（`{sourceConnectorType:1, playerId:'1', eventName:'play'|'pause'|'seek'}`、seek時は `data:{time:0}`）。iframe の `src` に `embed.nicovideo.jp` を含むかで YouTube と判別（`isNico()`）。非公式APIのため将来変更の可能性あり。
+- **ニコニコ iframe の再生成**：ニコニコのプレイヤーは、コンテナのサイズ・描画が確定する前（初期HTMLのパース時点）に読み込まれると「非表示」と判定されてプレイヤーが初期化されない。このため `load` 後に `recreateNicoFrames()` で `embed.nicovideo.jp` の iframe を属性ごと作り直し、サイズの確定したコンテナ内で再読み込みさせる（YouTube/mp4 には不要なので対象外）。
 - ループ再生はしない（メディア自体の `loop` 属性を足せば可能）。
 
 ---

@@ -165,7 +165,7 @@
                     <option value="heading">見出し</option>
                     <option value="image">画像</option>
                     <option value="sound">音（mp3）</option>
-                    <option value="video">動画（YouTube / mp4）</option>
+                    <option value="video">動画（YouTube / ニコニコ / mp4）</option>
                 </select>
                 <div id="media-box" style="display:none;">
                     <label>アップロード方式</label>
@@ -312,6 +312,19 @@
             stage.style.width = AREA_W + 'px';
             stage.style.height = (AREA_COUNT * AREA_H) + 'px';
 
+            // ニコニコの埋め込みプレイヤーは、コンテナのサイズ・描画が確定する前（初期HTMLの
+            // パース時点）に読み込まれると「非表示」と判定され、プレイヤーが初期化されないことがある。
+            // レイアウトと初回描画が済む load 後に iframe を作り直し、確実に読み込ませる。
+            function recreateNicoFrames() {
+                document.querySelectorAll('iframe').forEach(f => {
+                    if (!/embed\.nicovideo\.jp/.test(f.src)) return;
+                    const nf = document.createElement('iframe');
+                    for (const a of f.attributes) nf.setAttribute(a.name, a.value);
+                    f.replaceWith(nf);
+                });
+            }
+            window.addEventListener('load', () => setTimeout(recreateNicoFrames, 500));
+
             // 画面に合わせてカメラをスケール（アスペクト比維持・拡大は等倍まで）
             function fitScale() {
                 const s = Math.min(window.innerWidth / AREA_W, window.innerHeight / AREA_H, 1);
@@ -368,11 +381,17 @@
             const mediaNodes = document.querySelectorAll('[data-trigger]');
             const mediaState = new Map();
             function mediaOf(el) { return el.querySelector('audio,video,iframe'); }
+            function isNico(m) { return /embed\.nicovideo\.jp/.test(m.src); }
             function playMedia(el, restart) {
                 const m = mediaOf(el); if (!m) return;
-                if (m.tagName === 'IFRAME') { // YouTube (enablejsapi=1) を postMessage で制御
-                    if (restart) m.contentWindow.postMessage(JSON.stringify({event:'command',func:'seekTo',args:[0,true]}), '*');
-                    m.contentWindow.postMessage(JSON.stringify({event:'command',func:'playVideo',args:[]}), '*');
+                if (m.tagName === 'IFRAME') {
+                    if (isNico(m)) { // ニコニコ動画 (jsapi=1) を postMessage で制御（オブジェクト送信）
+                        if (restart) m.contentWindow.postMessage({sourceConnectorType:1,playerId:'1',eventName:'seek',data:{time:0}}, '*');
+                        m.contentWindow.postMessage({sourceConnectorType:1,playerId:'1',eventName:'play'}, '*');
+                    } else { // YouTube (enablejsapi=1) を postMessage で制御（JSON文字列送信）
+                        if (restart) m.contentWindow.postMessage(JSON.stringify({event:'command',func:'seekTo',args:[0,true]}), '*');
+                        m.contentWindow.postMessage(JSON.stringify({event:'command',func:'playVideo',args:[]}), '*');
+                    }
                 } else {
                     if (restart) { try { m.currentTime = 0; } catch(e) {} }
                     const p = m.play(); if (p && p.catch) p.catch(()=>{});
@@ -380,8 +399,10 @@
             }
             function pauseMedia(el) {
                 const m = mediaOf(el); if (!m) return;
-                if (m.tagName === 'IFRAME') m.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}), '*');
-                else m.pause();
+                if (m.tagName === 'IFRAME') {
+                    if (isNico(m)) m.contentWindow.postMessage({sourceConnectorType:1,playerId:'1',eventName:'pause'}, '*');
+                    else m.contentWindow.postMessage(JSON.stringify({event:'command',func:'pauseVideo',args:[]}), '*');
+                } else m.pause();
             }
             function updateMedia() {
                 if (!audioUnlocked) return;
@@ -716,6 +737,10 @@
             const m = url.match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
             return m ? 'https://www.youtube.com/embed/' + m[1] + '?enablejsapi=1&playsinline=1&rel=0' : null;
         }
+        function toNicoEmbed(url) {
+            const m = url.match(/(?:nicovideo\.jp\/watch\/|nico\.ms\/|embed\.nicovideo\.jp\/watch\/)([a-z]{2}\d+|\d+)/i);
+            return m ? 'https://embed.nicovideo.jp/watch/' + m[1] + '?jsapi=1&playerId=1' : null;
+        }
         // 種類に応じて中身のHTMLを構築（アップロード=dataURI / URL=参照 のどちらも src として渡す）
         function applyMedia(el, src) {
             const kind = el.dataset.kind;
@@ -724,7 +749,9 @@
             else if (kind === 'sound') content.innerHTML = '♪<audio src="' + escAttr(src) + '" preload="auto"></audio>';
             else if (kind === 'video') {
                 const yt = toYoutubeEmbed(src);
+                const nc = yt ? null : toNicoEmbed(src);
                 if (yt) content.innerHTML = '<iframe src="' + escAttr(yt) + '" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
+                else if (nc) content.innerHTML = '<iframe src="' + escAttr(nc) + '" allow="autoplay; encrypted-media" allowfullscreen></iframe>';
                 else content.innerHTML = '<video src="' + escAttr(src) + '" preload="auto" playsinline></video>';
             }
         }
@@ -756,7 +783,7 @@
             const urlBox = document.getElementById('media-url');
             urlBox.value = pathSrc || ((src && !src.startsWith('data:')) ? src : '');
             urlBox.placeholder = (!pathSrc && src.startsWith('data:')) ? '（Base64埋め込み済み）URL/パスで上書き可'
-                : (kind === 'video') ? 'YouTube URL または動画のパス/URL' : 'パス（assets/pic.png）または URL';
+                : (kind === 'video') ? 'YouTube / ニコニコ URL または動画のパス/URL' : 'パス（assets/pic.png）または URL';
             document.getElementById('trigger-select').value = el.dataset.trigger || 'area';
         }
         document.getElementById('kind-select').addEventListener('change', (e) => {

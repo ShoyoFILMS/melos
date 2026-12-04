@@ -135,7 +135,7 @@ const CLASS2TYPE  = { ...出力クラス→タイプの逆引き（interactable�
 - `setKind(el, kind)` … `data-kind`/`data-trigger` を設定し、中身を切替（メディア→テキスト系はラベルに戻し `data-src` 解除。メディア間の変換は src を引き継ぐ）。
 - `applyMedia(el, src)` … kind に応じて `.node-content` のHTMLを構築：
   - image → `<img src>` ／ sound → `♪<audio src preload="auto">` ／
-  - video → YouTube URLなら `toYoutubeEmbed()` で `youtube.com/embed/ID?enablejsapi=1...` の `<iframe allow="autoplay; encrypted-media">`、それ以外は `<video src preload="auto" playsinline>`。
+  - video → YouTube URLなら `toYoutubeEmbed()` で `youtube.com/embed/ID?enablejsapi=1...` の `<iframe>`、ニコニコURLなら `toNicoEmbed()` で `embed.nicovideo.jp/watch/ID?jsapi=1&playerId=1` の `<iframe>`（いずれも `allow="autoplay; encrypted-media"`）、それ以外は `<video src preload="auto" playsinline>`。
 - `currentMediaSrc(el)` … 中の img/audio/video/iframe の src を返す。
 - `escAttr(s)` … `"` のみ `&quot;` にエスケープ。
 
